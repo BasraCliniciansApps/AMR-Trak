@@ -549,7 +549,56 @@ function fetchCloudData() {
     
     // The dashboard reads ONLY the pseudonymised public copy (no names, hashed patient ids).
     // The private document (amr_sync) requires sign-in and is used by the data-entry app.
-    db.collection("amr_public").onSnapshot(applyCloudSnap, cloudError);
+    startIncrementalSync();
+}
+
+// Incremental cloud read: listen to the small meta document only, and download a year chunk only when its hash
+// differs from the copy kept on this phone. Any problem falls back to the original full read of the collection.
+const CHUNK_CACHE_KEY = 'amr_dash_chunks';
+function startIncrementalSync() {
+    let unsub = null, fell = false, busy = false, pending = null;
+    const fullRead = () => {
+        if (fell) return; fell = true;
+        try { if (unsub) unsub(); } catch (e) {}
+        db.collection("amr_public").onSnapshot(applyCloudSnap, cloudError);
+    };
+    const readCache = () => { try { return JSON.parse(localStorage.getItem(CHUNK_CACHE_KEY)) || {}; } catch (e) { return {}; } };
+    const handle = async doc => {
+        if (fell) return;
+        const data = doc.exists ? doc.data() : null;
+        if (!data || Array.isArray(data.records) || !data.chunks || !Object.keys(data.chunks).length) return fullRead();
+        if (busy) { pending = doc; return; }
+        busy = true;
+        try {
+            const cache = readCache(), ids = Object.keys(data.chunks).sort();
+            const same = id => cache[id] && cache[id].hash === data.chunks[id].hash && Array.isArray(cache[id].records) && cache[id].records.length === data.chunks[id].n;
+            const need = ids.filter(id => !same(id));
+            const got = await Promise.all(need.map(id => db.collection("amr_public").doc(id).get()));
+            const next = {};
+            ids.forEach(id => { if (same(id)) next[id] = cache[id]; });
+            need.forEach((id, k) => {
+                const d = got[k].exists ? got[k].data() : null;
+                if (!d || !Array.isArray(d.records) || d.records.length !== data.chunks[id].n) throw new Error('chunk ' + id + ' not complete');
+                next[id] = { hash: data.chunks[id].hash, records: d.records };
+            });
+            if (fell) return;
+            // the same snapshot shape applyCloudSnap already understands
+            applyCloudSnap({
+                metadata: { fromCache: false },
+                forEach(fn) { fn({ id: 'dashboard', data: () => data }); ids.forEach(id => fn({ id, data: () => ({ records: next[id].records }) })); }
+            });
+            try { localStorage.setItem(CHUNK_CACHE_KEY, JSON.stringify(next)); }
+            catch (e) { try { localStorage.removeItem(CHUNK_CACHE_KEY); } catch (e2) {} }
+        } catch (e) {
+            console.warn('Incremental read failed, using the full read', e);
+            fullRead();
+        } finally {
+            busy = false;
+            if (pending && !fell) { const d = pending; pending = null; handle(d); }
+        }
+    };
+    try { unsub = db.collection("amr_public").doc("dashboard").onSnapshot(handle, () => fullRead()); }
+    catch (e) { fullRead(); }
 }
 
 // Processes a snapshot of the public collection (used by the live listener and by pull-to-refresh)
