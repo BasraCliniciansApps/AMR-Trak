@@ -921,17 +921,12 @@ function loadAnalyticsFilters() {
 
     let currentAdvOrgs = $('#adv_organism').val() || [];
     $('#adv_organism').empty();
-    {
-        const og = $('<optgroup label="Groups (pooled)"></optgroup>');
-        Object.keys(GRAM_GROUPS).forEach(k => { const sel = currentAdvOrgs.includes(k); og.append(new Option(GRAM_GROUPS[k].label, k, sel, sel)); });
-        $('#adv_organism').append(og);
-    }
     Array.from(orgs).sort().forEach(o => {
         let isSelected = currentAdvOrgs.includes(o);
         $('#adv_organism').append(new Option(o, o, isSelected, isSelected));
     });
     currentAdvOrgs.forEach(o => {
-        if (!orgs.has(o) && !GRAM_GROUPS[o]) $('#adv_organism').append(new Option(o, o, true, true));
+        if (!orgs.has(o)) $('#adv_organism').append(new Option(o, o, true, true));
     });
 
     let currentAdvAbxs = $('#adv_antibiotic').val() || [];
@@ -1535,7 +1530,7 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
         const cells = usedAbx.map(a => stats[o][a]);
         const vals = cells.map((c, ci) => {
             if (!c || !c.t) return null;
-            if (!GRAM_GROUPS[o] && isIntrinsicResistance(o, usedAbx[ci])) return null;
+            if (isIntrinsicResistance(o, usedAbx[ci])) return null;
             const v = metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s);
             return Math.round(v / c.t * 100);
         });
@@ -1607,7 +1602,7 @@ window.generateAdvancedAnalytics = function() {
 
     // --- NEW LOGIC: If left blank, automatically grab ALL available options ---
     if (targetOrgs.length === 0) {
-        targetOrgs = Array.from(document.getElementById('adv_organism').options).map(o => o.value).filter(v => !GRAM_GROUPS[v]);
+        targetOrgs = Array.from(document.getElementById('adv_organism').options).map(o => o.value);
     }
     if (targetAbxs.length === 0) {
         targetAbxs = Array.from(document.getElementById('adv_antibiotic').options).map(o => o.value);
@@ -1629,14 +1624,9 @@ window.generateAdvancedAnalytics = function() {
     let heatmapStats = {}, orgCounts = {};
     targetOrgs.forEach(org => heatmapStats[org] = {});
 
-    let gramUnknown = 0;
     records.forEach(r => {
         const own = r['Selective organism'];
-        const keys = [];
-        if (targetOrgs.includes(own)) keys.push(own);
-        const gc = gramClassOf(own);
-        Object.keys(GRAM_GROUPS).forEach(k => { if (targetOrgs.includes(k)) { if (gc === GRAM_GROUPS[k].cls) keys.push(k); } });
-        if (!gc && targetOrgs.some(k => GRAM_GROUPS[k])) gramUnknown++;
+        const keys = targetOrgs.includes(own) ? [own] : [];
         keys.forEach(org => {
             orgCounts[org] = (orgCounts[org] || 0) + 1;
             targetAbxs.forEach(abx => {
@@ -1656,8 +1646,8 @@ window.generateAdvancedAnalytics = function() {
 
     const hmHideLow = $('#adv_hide_low').is(':checked');
     if (hmHideLow) Object.keys(heatmapStats).forEach(o => Object.keys(heatmapStats[o]).forEach(a => { if (heatmapStats[o][a].t < minN()) delete heatmapStats[o][a]; }));
-    let hmOrgs = Object.keys(heatmapStats).sort((a, b) => (GRAM_GROUPS[b] ? 1 : 0) - (GRAM_GROUPS[a] ? 1 : 0) || (a < b ? -1 : a > b ? 1 : 0));
-    const orgLabel = o => GRAM_GROUPS[o] ? GRAM_GROUPS[o].label : formatScientificName(o);
+    let hmOrgs = Object.keys(heatmapStats).sort();
+    const orgLabel = o => formatScientificName(o);
     let hmAbxs = targetAbxs.sort();
 
     let hasData = hmOrgs.some(o => hmAbxs.some(a => heatmapStats[o][a] && heatmapStats[o][a].t > 0));
@@ -1695,7 +1685,7 @@ window.generateAdvancedAnalytics = function() {
                 else if (dangerScore <= 50) { bgClass = 'bg-orange-200'; textClass = 'text-orange-900'; }
                 else { bgClass = 'bg-red-200'; textClass = 'text-red-800'; }
 
-                const intr = GRAM_GROUPS[o] ? false : isIntrinsicResistance(o, a);   // a pooled group mixes species: no per-species intrinsic flag
+                const intr = isIntrinsicResistance(o, a);
                 if (intr) irCells++;
                 if (isLow) lowCells++;
                 if (cell.nu) nuCells++;
@@ -1718,7 +1708,6 @@ window.generateAdvancedAnalytics = function() {
     if (lowCells || irCells) $('#heatmapLegend').append('<span class="px-1 bg-slate-200 text-slate-500 rounded">Grey: ' + (lowCells && irCells ? 'n&lt;' + minN() + ' or &Dagger;' : (lowCells ? 'n&lt;' + minN() : '&Dagger;')) + '</span>');
     setNote('#heatmapNote', [
         (lowCells || irCells) ? '<b>Grey cell:</b> the value is not a reliable susceptibility result.' : '',
-        hmOrgs.some(o => GRAM_GROUPS[o]) ? '<b>Gram groups</b> pool all organisms of that Gram class that are in the app\'s bacteria list (Gram class by species or genus; fungi and unlisted names are not included' + (gramUnknown ? ': ' + gramUnknown + ' isolate' + (gramUnknown === 1 ? '' : 's') + ' not classified' : '') + '). Each organism counts once per patient (first isolate), so one patient can contribute to a pooled row more than once. Intrinsic resistance is not marked in pooled rows.' : '',
         lowCells ? '<b>*</b> = fewer than 30 isolates tested (CLSI M39): ' + lowCells + ' cell' + (lowCells === 1 ? '' : 's') + '.' : '',
         daggerCells ? '<b>&dagger;</b> = selective test: the agent was tested on fewer than 90% of the organism\'s isolates, so the percentage may be biased (CLSI M39 Section 6.5.3, Supplemental Drug Testing; the 90% threshold is from the Australian Commission on Safety and Quality in Health Care (ACSQHC), Specification for a Hospital Cumulative Antibiogram, Section 3.2): ' + daggerCells + ' cell' + (daggerCells === 1 ? '' : 's') + '.' : '',
         irCells ? '<b>&Dagger;</b> = intrinsic resistance (expected for the organism, CLSI M100 Appendix B), not acquired resistance: ' + irCells + ' cell' + (irCells === 1 ? '' : 's') + '.' : '',

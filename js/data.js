@@ -796,23 +796,6 @@ function intrinsicResistanceSet(org) {
     if (/^(salmonella|shigella)/.test(key)) _MACRO.slice(1, 2).forEach(d => set.delete(d));   // M100 B1 Note 2: azithromycin exception
     return (_irCache[key] = set);
 }
-// Gram class of an organism, from the bacteria library only: exact name first, then the genus when every library
-// species of that genus has the same Gram class (Gram-Positive / Gram-Negative). Fungi, "Others" and unknown names return ''.
-const GRAM_GROUPS = { '__GRAM_POS__': { label: 'Gram positive bacteria', cls: 'Gram-Positive' }, '__GRAM_NEG__': { label: 'Gram negative bacteria', cls: 'Gram-Negative' } };
-let _gramCache = null;
-function gramClassOf(org) {
-    if (!_gramCache) {
-        _gramCache = { byName: {}, byGenus: {} };
-        bacteriaLibrary.forEach(b => {
-            _gramCache.byName[b.name] = b.group;
-            const g = b.name.split(/[ (]/)[0];
-            if (_gramCache.byGenus[g] === undefined) _gramCache.byGenus[g] = b.group;
-            else if (_gramCache.byGenus[g] !== b.group) _gramCache.byGenus[g] = null;
-        });
-    }
-    const grp = _gramCache.byName[org] || _gramCache.byGenus[String(org || '').split(/[ (,]/)[0]] || '';
-    return (grp === 'Gram-Positive' || grp === 'Gram-Negative') ? grp : '';
-}
 function isIntrinsicResistance(org, abx) { return intrinsicResistanceSet(org).has(abx); }
 
 // =====================================================================
