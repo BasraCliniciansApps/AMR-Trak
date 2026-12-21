@@ -1538,7 +1538,8 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
             label: orgLabel(o).replace(/<[^>]+>/g, '') + ' (' + (orgCounts[o] || 0) + ')',
             data: vals, borderRadius: 3,
             backgroundColor: cells.map(c => (c && c.t >= minN()) ? col : col + '55'),
-            cells
+            cells,
+            ciData: cells.map((c, ci) => (c && c.t && vals[ci] !== null) ? wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t) : null)
         };
     });
     const w = Math.max(320, usedAbx.length * Math.max(34, usedOrgs.length * 13 + 14));
@@ -1558,7 +1559,8 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
                 } } }
             },
             scales: { y: { max: 100, beginAtZero: true, title: { display: true, text: '% ' + metric, font: { size: 10 } } }, x: vAxisX(112) }
-        }
+        },
+        plugins: [errorBarsPlugin]
     });
 }
 $(document).on('change', '#adv_bar_view', function () {
