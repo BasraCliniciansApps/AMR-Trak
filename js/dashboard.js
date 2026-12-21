@@ -1497,11 +1497,13 @@ function renderAbxChart() {
 }
 // Period sentence for the heatmap note, based on the dates actually covered by the records
 function hmPeriodNote(records) {
+    window._hmSpan = '';
     const ds = records.map(r => r.Date).filter(Boolean).sort();
     const base = ['CLSI M39 recommends analysing cumulative data at least annually (Section 6.3).', 'The analysis period is typically one year (Section 6.4).'];
     if (!ds.length) return base;
     const days = (new Date(ds[ds.length - 1]) - new Date(ds[0])) / 86400000 + 1;
     const span = ds[0] + ' to ' + ds[ds.length - 1];
+    window._hmSpan = span;
     if (days < 360) return ['<b>Period shown: ' + span + ' (about ' + Math.round(days) + ' days), shorter than one year.</b>'].concat(base, ['Presenting data more often may be complicated by seasonal variation in resistance rates.', 'Estimates are imprecise when isolate numbers are small.', 'Read this map as an indication only.']);
     if (days > 372) return ['<b>Period shown: ' + span + ', more than one year (years combined).</b>'].concat(base, ['When several years are combined, M39 (Section 6.4) uses the first isolate per patient per period (here: per 12-month block).', 'M39 advises a footnote alerting readers that the data are combined.']);
     return ['Period shown: ' + span + '.'].concat(base);

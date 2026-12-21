@@ -88,9 +88,8 @@
         try { parts.push('Unit: ' + scopeLabel()); } catch (e) {}
         try {
             if (tab === 'analytics') {
-                // the heatmap has its own From/To fields: when they are filled they replace the analysis period
-                const a = (document.getElementById('adv_start') || {}).value || '', b = (document.getElementById('adv_end') || {}).value || '';
-                if (item.sec && item.sec.id === 'heatmap' && (a || b)) parts.push('Dates: ' + (a ? ymLabel(a) : 'first data') + ' \u2013 ' + (b ? ymLabel(b) : 'latest data'));
+                // the heatmap shows the dates its data actually cover (same as the "Period shown" note under it)
+                if (item.sec && item.sec.id === 'heatmap' && window._hmSpan) parts.push('Period shown: ' + window._hmSpan);
                 else parts.push(periodText());
             }
             else if (item.sec.labelSel) { const t = ((document.querySelector(item.sec.labelSel) || {}).textContent || '').replace(' - ' + scopeLabel(), '').trim(); if (t) parts.push(t); }
