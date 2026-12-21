@@ -1550,7 +1550,12 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
             labels.push(a + (c.t < minN() ? ' *' : '') + (intr ? ' \u2021' : '') + (sel ? ' \u2020' : ''));
             rawLabels.push(a); vals.push(Math.round(v / c.t * 100)); cells.push(c); intrFlags.push(intr);
         });
-        if (labels.length > first) groups.push({ name: orgLabel(o).replace(/<[^>]+>/g, '') + ' (' + (orgCounts[o] || 0) + ' isolates)', from: first, to: labels.length - 1 });
+        if (labels.length > first) {
+            // a small block is padded with empty slots so that its panel is wide enough to carry the organism name
+            let bars = labels.length - first;
+            while (bars < 4) { labels.push(''); rawLabels.push(''); vals.push(null); cells.push(null); intrFlags.push(false); bars++; }
+            groups.push({ name: orgLabel(o).replace(/<[^>]+>/g, ''), n: orgCounts[o] || 0, from: first, to: labels.length - 1 });
+        }
         else if (start) { labels.pop(); rawLabels.pop(); vals.pop(); cells.pop(); intrFlags.pop(); }
     });
     const styles = cells.map((c, i) => hmBarStyle(c, vals[i], metric, intrFlags[i]));
@@ -1559,36 +1564,59 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
         backgroundColor: styles.map(x => x.bg), borderColor: styles.map(x => x.bd),
         cells, ciData: cells.map(c => c ? wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t) : null)
     };
+    // each organism is drawn as its own panel (white card with a border) on the same baseline; the antibiotic names sit under
+    // the bars and the organism name closes the panel. Everything is drawn inside the one canvas, so print and image export keep working.
+    const panelRect = (chart, g) => {
+        const x = chart.scales.x, ca = chart.chartArea, half = (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2;
+        return { x1: x.getPixelForValue(g.from) - half + 3, x2: x.getPixelForValue(g.to) + half - 3, top: ca.top - 8, bottom: x.bottom + 44 };
+    };
     const groupNames = {
         id: 'hmGroupNames',
+        beforeDatasetsDraw(chart) {
+            // hide the grid lines in the gaps between panels
+            const ca = chart.chartArea, ctx = chart.ctx; if (!ca) return;
+            ctx.save(); ctx.fillStyle = '#ffffff';
+            groups.forEach((g, i) => {
+                if (i === 0) return;
+                const prev = panelRect(chart, groups[i - 1]), cur = panelRect(chart, g);
+                ctx.fillRect(prev.x2 + 0.5, ca.top - 2, cur.x1 - prev.x2 - 1, ca.bottom - ca.top + 4);
+            });
+            ctx.restore();
+        },
         afterDraw(chart) {
             const x = chart.scales.x, ctx = chart.ctx; if (!x) return;
-            ctx.save(); ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-            let row = 0;
+            ctx.save();
             groups.forEach(g => {
-                const x1 = x.getPixelForValue(g.from) - 10, x2 = x.getPixelForValue(g.to) + 10, y = x.bottom + 6;
-                // a name wider than its block goes on the next line down, so neighbouring names never overlap
-                const narrow = ctx.measureText(g.name).width > (x2 - x1);
-                const dy = narrow ? (row++ % 2) * 14 : 0;
-                ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
-                ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
-                ctx.fillText(g.name, Math.max(x.left + 2 + ctx.measureText(g.name).width / 2, (x1 + x2) / 2), y + 4 + dy);
+                const r = panelRect(chart, g);
+                ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(r.x1, r.top, r.x2 - r.x1, r.bottom - r.top, 8); else ctx.rect(r.x1, r.top, r.x2 - r.x1, r.bottom - r.top);
+                ctx.stroke();
+                // organism name (and n) inside the panel, under the antibiotic names; wrapped to the panel width
+                ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                ctx.font = 'bold 11px sans-serif';
+                const cx = (r.x1 + r.x2) / 2, maxW = r.x2 - r.x1 - 8;
+                const lines = []; let cur = '';
+                g.name.split(' ').forEach(wd => { const t = cur ? cur + ' ' + wd : wd; if (cur && ctx.measureText(t).width > maxW) { lines.push(cur); cur = wd; } else cur = t; });
+                if (cur) lines.push(cur);
+                lines.push('(' + g.n + ' isolates)');
+                lines.forEach((ln, i) => { ctx.font = (i === lines.length - 1 ? 'normal 10px sans-serif' : 'bold 11px sans-serif'); ctx.fillText(ln, cx, x.bottom + 4 + i * 13, maxW + 6); });
             });
             ctx.restore();
         }
     };
-    const w = Math.max(320, labels.length * 24 + 60);
+    const w = Math.max(320, labels.length * 26 + 60);
     box.style.width = w + 'px';
     chartHeatmapBar_instance = new Chart(document.getElementById('chartHeatmapBar'), {
         type: 'bar',
         data: { labels, datasets: [dataset] },
         options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { bottom: 48 } },
+            layout: { padding: { bottom: 60, top: 10 } },
             plugins: {
                 legend: { display: false },
                 tooltip: { callbacks: {
-                    title: items => { const k = items[0].dataIndex; const g = groups.find(g => k >= g.from && k <= g.to); return (g ? g.name.replace(/ \(\d+ isolates\)$/, '') + ' - ' : '') + rawLabels[k]; },
+                    title: items => { const k = items[0].dataIndex; const g = groups.find(g => k >= g.from && k <= g.to); return (g ? g.name + ' - ' : '') + rawLabels[k]; },
                     label: ctx => {
                         const c = cells[ctx.dataIndex]; if (!c) return '';
                         const v = metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s);
