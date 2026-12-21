@@ -1598,7 +1598,7 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
             },
             scales: { y: { max: 100, beginAtZero: true, title: { display: true, text: '% ' + metric, font: { size: 10 } } }, x: vAxisX(112) }
         },
-        plugins: [errorBarsPlugin, groupNames]
+        plugins: [errorBarsPlugin, centredAbxLabels, groupNames]
     });
 }
 $(document).on('change', '#adv_bar_view', function () {
