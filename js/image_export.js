@@ -87,7 +87,12 @@
         const tab = window._currentTab || 'analytics', parts = [];
         try { parts.push('Unit: ' + scopeLabel()); } catch (e) {}
         try {
-            if (tab === 'analytics') parts.push(periodText());
+            if (tab === 'analytics') {
+                // the heatmap has its own From/To fields: when they are filled they replace the analysis period
+                const a = (document.getElementById('adv_start') || {}).value || '', b = (document.getElementById('adv_end') || {}).value || '';
+                if (item.sec && item.sec.id === 'heatmap' && (a || b)) parts.push('Dates: ' + (a ? ymLabel(a) : 'first data') + ' \u2013 ' + (b ? ymLabel(b) : 'latest data'));
+                else parts.push(periodText());
+            }
             else if (item.sec.labelSel) { const t = ((document.querySelector(item.sec.labelSel) || {}).textContent || '').replace(' - ' + scopeLabel(), '').trim(); if (t) parts.push(t); }
         } catch (e) {}
         try { const s = typeof item.c.sub === 'function' ? item.c.sub() : ''; if (s) parts.push(s); } catch (e) {}
