@@ -1553,14 +1553,14 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
         if (labels.length > first) {
             // a small block is padded with empty slots so that its panel is wide enough to carry the organism name
             let bars = labels.length - first;
-            while (bars < 4) { labels.push(''); rawLabels.push(''); vals.push(null); cells.push(null); intrFlags.push(false); bars++; }
+            while (bars < 3) { labels.push(''); rawLabels.push(''); vals.push(null); cells.push(null); intrFlags.push(false); bars++; }
             groups.push({ name: orgLabel(o).replace(/<[^>]+>/g, ''), n: orgCounts[o] || 0, from: first, to: labels.length - 1 });
         }
         else if (start) { labels.pop(); rawLabels.pop(); vals.pop(); cells.pop(); intrFlags.pop(); }
     });
     const styles = cells.map((c, i) => hmBarStyle(c, vals[i], metric, intrFlags[i]));
     const dataset = {
-        data: vals, borderRadius: 3, borderWidth: 1,
+        data: vals, borderRadius: 4, borderWidth: 1, barPercentage: 0.8, categoryPercentage: 0.9,
         backgroundColor: styles.map(x => x.bg), borderColor: styles.map(x => x.bd),
         cells, ciData: cells.map(c => c ? wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t) : null)
     };
@@ -1605,7 +1605,7 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
             ctx.restore();
         }
     };
-    const w = Math.max(320, labels.length * 26 + 60);
+    const w = Math.max(320, labels.length * 60 + 60);   // wide slots, as in the single chart; the rest scrolls sideways
     box.style.width = w + 'px';
     chartHeatmapBar_instance = new Chart(document.getElementById('chartHeatmapBar'), {
         type: 'bar',
