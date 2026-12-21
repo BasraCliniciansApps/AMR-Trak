@@ -1514,6 +1514,16 @@ function applyHeatmapView() {
     const bar = hmBarMode();
     $('#heatmapWrapper').toggleClass('hm-off hidden', bar);
     $('#heatmapBarBox').toggleClass('hm-off hidden', !bar);
+    $('#heatmapBarOrder').toggleClass('hidden', !bar);
+}
+// same bands and colours as the heatmap table: green / amber / red by danger score, grey when n < 30
+function hmBarStyle(c, v, metric) {
+    if (!c || v === null) return { bg: 'transparent', bd: 'transparent' };
+    if (c.t < minN()) return { bg: '#e2e8f0', bd: '#64748b' };
+    const danger = (metric === 'R' || metric === 'NS') ? v : (100 - v);
+    if (danger <= 20) return { bg: '#d1fae5', bd: '#065f46' };
+    if (danger <= 50) return { bg: '#fed7aa', bd: '#7c2d12' };
+    return { bg: '#fecaca', bd: '#991b1b' };
 }
 function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel) {
     if (chartHeatmapBar_instance) { try { chartHeatmapBar_instance.destroy(); } catch (e) {} chartHeatmapBar_instance = null; }
@@ -1537,11 +1547,14 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
         return {
             label: orgLabel(o).replace(/<[^>]+>/g, '') + ' (' + (orgCounts[o] || 0) + ')',
             data: vals, borderRadius: 3,
-            backgroundColor: cells.map(c => (c && c.t >= minN()) ? col : col + '55'),
+            backgroundColor: cells.map((c, ci) => hmBarStyle(c, vals[ci], metric).bg),
+            borderColor: cells.map((c, ci) => hmBarStyle(c, vals[ci], metric).bd), borderWidth: 1,
             cells,
             ciData: cells.map((c, ci) => (c && c.t && vals[ci] !== null) ? wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t) : null)
         };
     });
+    const ord = document.getElementById('heatmapBarOrder');
+    if (ord) ord.innerHTML = usedOrgs.length > 1 ? '<b>Bar order in each group:</b><br>' + datasets.map((d, i) => (i + 1) + '. ' + escHtml(d.label)).join('<br>') : '';
     const w = Math.max(320, usedAbx.length * Math.max(34, usedOrgs.length * 13 + 14));
     const holder = document.getElementById('heatmapBarInner'); holder.style.width = w + 'px';
     chartHeatmapBar_instance = new Chart(document.getElementById('chartHeatmapBar'), {
@@ -1550,7 +1563,7 @@ function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel
         options: {
             responsive: true, maintainAspectRatio: false,
             plugins: {
-                legend: { display: true, labels: { boxWidth: 10, font: { size: 10 } } },
+                legend: { display: false },
                 tooltip: { callbacks: { label: ctx => {
                     const c = ctx.dataset.cells[ctx.dataIndex]; if (!c) return '';
                     const v = metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s);
