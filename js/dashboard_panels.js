@@ -660,7 +660,7 @@ const SECTIONS = {
     abx: { id: 'abx', title: 'Antimicrobial In Vitro Activity Profile', infos: [['How to read this chart', 'sec_abx']],
         charts: [{ title: 'Antimicrobial In Vitro Activity Profile', el: '#chartAbxAMR', key: 'abx', sub: () => printSub('abx'), hint: 'Choose an antibiotic in this section first.' }] },
     heatmap: { id: 'heatmap', title: 'Advanced Cross-Search (Heatmap)', infos: [['How to read the heatmap', 'sec_heatmap']],
-        charts: [{ title: 'Advanced Heatmap', el: '#heatmapWrapper', kind: 'table', landscape: true, sub: () => printSub('heatmap'), noteSel: '#heatmapNote', legendSel: '#heatmapLegend', hint: 'Run the search in this section first.' }] },
+        charts: [{ title: 'Advanced Heatmap', el: '#heatmapWrapper', kind: 'table', landscape: true, sub: () => printSub('heatmap'), noteSel: '#heatmapNote', legendSel: '#heatmapLegend', hint: 'Run the search in this section first.' }, { title: 'Advanced Bar Graph', el: '#chartHeatmapBar', sub: () => printSub('heatmap'), noteSel: '#heatmapNote', legendSel: '#heatmapLegend', hint: 'Switch on the bar graph view and run the search first.' }] },
     mdr: { id: 'mdr', title: 'MDR / XDR / PDR Analysis', labelSel: '#mdr_range_label',
         infos: [['Definitions and method', 'mdr_panel'], ['Summary figures', 'mdr_tiles'], ['Monthly trend', 'mdr_trend'], ['Distribution by ward', 'mdr_wards'], ['By organism group', 'mdr_group'], ['Key resistance indicators', 'mdr_kri']],
         charts: [{ title: 'Summary', el: '#mdr_tiles', kind: 'tiles', noteSel: '#mdr_cls_note' }, { title: 'Resistance classification', el: '#chart_mdr_panel_pie' }, { title: 'Monthly trend (% of classified isolates)', el: '#chart_mdr_panel_trend' }, { title: 'All wards', el: '#chart_mdr_panel_wards' }, { title: 'By organism group', el: '#mdr_group_table', kind: 'table' }, { title: 'Key resistance indicators (% resistant)', el: '#chart_mdr_kri', noteSel: '#mdr_kri_note', sub: () => ($('#kri_hide_low').is(':checked') ? 'indicators with n < 30 hidden' : '') }] },
@@ -678,7 +678,7 @@ function chartElement(c) {
     const el = document.querySelector(c.alt || c.el);
     if (!el) return null;
     // collapsed cards are still printable: only switched-off sections and tabs that are not open are skipped
-    if (el.closest('.sec-off')) return null;
+    if (el.closest('.sec-off') || el.closest('.hm-off')) return null;
     const view = el.closest('#viewAnalytics, #viewLastYear, #viewLastMonth, #viewMdr, #viewLab');
     if (view && view.classList.contains('hidden')) return null;
     if (el.tagName === 'CANVAS') {
