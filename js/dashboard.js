@@ -1516,9 +1516,9 @@ function applyHeatmapView() {
     $('#heatmapBarBox').toggleClass('hm-off hidden', !bar);
 }
 // same bands and colours as the heatmap table: green / amber / red by danger score, grey when n < 30
-function hmBarStyle(c, v, metric) {
+function hmBarStyle(c, v, metric, intr) {
     if (!c || v === null) return { bg: 'transparent', bd: 'transparent' };
-    if (c.t < minN()) return { bg: '#e2e8f0', bd: '#64748b' };
+    if (intr || c.t < minN()) return { bg: '#e2e8f0', bd: '#64748b' };
     const danger = (metric === 'R' || metric === 'NS') ? v : (100 - v);
     if (danger <= 20) return { bg: '#d1fae5', bd: '#065f46' };
     if (danger <= 50) return { bg: '#fed7aa', bd: '#7c2d12' };
@@ -1527,57 +1527,70 @@ function hmBarStyle(c, v, metric) {
 function drawHeatmapBars(orgs, abxs, stats, orgCounts, metric, hideLow, orgLabel) {
     if (chartHeatmapBar_instance) { try { chartHeatmapBar_instance.destroy(); } catch (e) {} chartHeatmapBar_instance = null; }
     applyHeatmapView();
-    const box = document.getElementById('heatmapBarScroll');
+    const box = document.getElementById('heatmapBarInner');
     if (!box) return;
-    box.innerHTML = '<canvas id="chartHeatmapBar"></canvas>';
+    box.innerHTML = '';
     if (!hmBarMode() || typeof Chart === 'undefined') return;
     const usedOrgs = orgs.filter(o => abxs.some(a => stats[o][a] && stats[o][a].t > 0));
-    // one block of bars per organism (its name is written under the block); antibiotics without a result are left out
-    const labels = [], vals = [], cells = [], groups = [];
+    if (!usedOrgs.length) { box.style.width = '100%'; box.innerHTML = '<div class="flex items-center justify-center h-[100px] w-full text-slate-400 font-bold text-sm">No Data Available</div>'; return; }
+    box.innerHTML = '<canvas id="chartHeatmapBar"></canvas>';
+    // one block of bars per organism (its name is written under the block); antibiotics without a result are left out.
+    // Intrinsic resistance is kept (grey, marked with the double dagger) exactly as in the table.
+    const labels = [], rawLabels = [], vals = [], cells = [], intrFlags = [], groups = [];
     usedOrgs.forEach(o => {
         const start = labels.length;
+        if (start) { labels.push(''); rawLabels.push(''); vals.push(null); cells.push(null); intrFlags.push(false); }   // gap between organisms
+        const first = labels.length;
         abxs.forEach(a => {
             const c = stats[o][a];
-            if (!c || !c.t || isIntrinsicResistance(o, a)) return;
+            if (!c || !c.t) return;
+            const intr = isIntrinsicResistance(o, a);
+            const sel = isSelectivelyTested(c.t, orgCounts[o] || 0);
             const v = metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s);
-            labels.push(a); vals.push(Math.round(v / c.t * 100)); cells.push(c);
+            labels.push(a + (c.t < minN() ? ' *' : '') + (intr ? ' \u2021' : '') + (sel ? ' \u2020' : ''));
+            rawLabels.push(a); vals.push(Math.round(v / c.t * 100)); cells.push(c); intrFlags.push(intr);
         });
-        if (labels.length > start) groups.push({ name: orgLabel(o).replace(/<[^>]+>/g, '') + ' (' + (orgCounts[o] || 0) + ')', from: start, to: labels.length - 1 });
+        if (labels.length > first) groups.push({ name: orgLabel(o).replace(/<[^>]+>/g, '') + ' (' + (orgCounts[o] || 0) + ' isolates)', from: first, to: labels.length - 1 });
+        else if (start) { labels.pop(); rawLabels.pop(); vals.pop(); cells.pop(); intrFlags.pop(); }
     });
-    const styles = cells.map((c, i) => hmBarStyle(c, vals[i], metric));
+    const styles = cells.map((c, i) => hmBarStyle(c, vals[i], metric, intrFlags[i]));
     const dataset = {
         data: vals, borderRadius: 3, borderWidth: 1,
         backgroundColor: styles.map(x => x.bg), borderColor: styles.map(x => x.bd),
-        cells, ciData: cells.map((c, i) => wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t))
+        cells, ciData: cells.map(c => c ? wilsonScoreCI(metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s), c.t) : null)
     };
     const groupNames = {
         id: 'hmGroupNames',
         afterDraw(chart) {
             const x = chart.scales.x, ctx = chart.ctx; if (!x) return;
             ctx.save(); ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-            groups.forEach((g, gi) => {
+            let row = 0;
+            groups.forEach(g => {
                 const x1 = x.getPixelForValue(g.from) - 10, x2 = x.getPixelForValue(g.to) + 10, y = x.bottom + 6;
+                // a name wider than its block goes on the next line down, so neighbouring names never overlap
+                const narrow = ctx.measureText(g.name).width > (x2 - x1);
+                const dy = narrow ? (row++ % 2) * 14 : 0;
                 ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
                 ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
-                ctx.fillText(g.name, (x1 + x2) / 2, y + 4, Math.max(60, x2 - x1));
+                ctx.fillText(g.name, Math.max(x.left + 2 + ctx.measureText(g.name).width / 2, (x1 + x2) / 2), y + 4 + dy);
             });
             ctx.restore();
         }
     };
     const w = Math.max(320, labels.length * 24 + 60);
-    const holder = document.getElementById('heatmapBarInner'); holder.style.width = w + 'px';
+    box.style.width = w + 'px';
     chartHeatmapBar_instance = new Chart(document.getElementById('chartHeatmapBar'), {
         type: 'bar',
         data: { labels, datasets: [dataset] },
         options: {
             responsive: true, maintainAspectRatio: false,
-            layout: { padding: { bottom: 30 } },
+            layout: { padding: { bottom: 48 } },
             plugins: {
                 legend: { display: false },
                 tooltip: { callbacks: {
-                    title: items => { const k = items[0].dataIndex; const g = groups.find(g => k >= g.from && k <= g.to); return (g ? g.name + ' - ' : '') + labels[k]; },
+                    title: items => { const k = items[0].dataIndex; const g = groups.find(g => k >= g.from && k <= g.to); return (g ? g.name.replace(/ \(\d+ isolates\)$/, '') + ' - ' : '') + rawLabels[k]; },
                     label: ctx => {
-                        const c = cells[ctx.dataIndex];
+                        const c = cells[ctx.dataIndex]; if (!c) return '';
                         const v = metric === 'R' ? c.r : (metric === 'NS' ? c.ns : c.s);
                         const ci = wilsonScoreCI(v, c.t);
                         return '% ' + metric + ': ' + ctx.parsed.y + '% (n=' + c.t + (c.t < minN() ? ', n<' + minN() + ' indicative' : '') + ') 95% CI ' + ci.lower + '-' + ci.upper + '%';
@@ -1681,6 +1694,7 @@ window.generateAdvancedAnalytics = function() {
 
     if (!hasData) {
         $('#heatmapBanner').empty(); $('#heatmapNote').empty(); $('#heatmapLegend').empty(); $('#heatmapWrapper').html('<div class="flex items-center justify-center h-[100px] w-full text-slate-400 font-bold text-sm">No Data Available</div>');
+        drawHeatmapBars([], [], {}, {}, metric, false, o => o);
         return;
     }
 
