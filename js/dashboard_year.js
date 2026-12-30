@@ -148,7 +148,6 @@ function yaIcuSplit(year) {
     const all = applyDeduplication(raw, { noScope: true });
     return { all, icu: all.filter(r => wardInScope(r.Ward, 'icu')), non: all.filter(r => wardInScope(r.Ward, 'nonicu')) };
 }
-const yaCi = (r, n) => n ? `<div class="ya-mute">95% CI ${wilsonScoreCI(r, n).lower}-${wilsonScoreCI(r, n).upper}</div>` : '';
 window.yaSetIcuOrg = function (v) { YA.icuOrg = v; yaIcu(); };
 function yaIcu() {
     const y = yaYear(), { all, icu, non } = yaIcuSplit(y);
@@ -259,12 +258,12 @@ function yaCumulative() {
         const cells = cols.map(a => {
             const c = stats[o][a];
             if (!c) return '<td class="ya-mute">-</td>';
-            if (isSmall) { const pp = Math.round((c.s / c.t) * 100); return `<td style="background:#e2e8f0;color:#64748b" title="${escHtml(a)}: ${c.s}/${c.t} susceptible, 95% CI ${wilsonScoreCI(c.s, c.t).lower}-${wilsonScoreCI(c.s, c.t).upper}%. Fewer than 30 isolates: indicative only">${pp}*</td>`; }
+            if (isSmall) { const pp = Math.round((c.s / c.t) * 100); return `<td style="background:#e2e8f0;color:#64748b" title="${escHtml(a)}: ${c.s}/${c.t} susceptible. Fewer than 30 isolates: indicative only">${pp}*</td>`; }
             if (isIntrinsicResistance(o, a)) { irCol = true; return `<td class="ya-mute" style="background:#e2e8f0" title="${escHtml(a)}: intrinsic resistance (not reported as acquired)">&Dagger;</td>`; }
             const p = Math.round((c.s / c.t) * 100), sel = isSelectivelyTested(c.t, n);
             if (sel) { dagger = true; return `<td class="ya-mute" style="background:#f1f5f9" title="${escHtml(a)}: selectively tested (${c.t} of ${n} isolates). Not reported (CLSI M39 Section 6.5.3)">&dagger;</td>`; }
             if (c.nu) usym = true;
-            return `<td style="${color(p)}" title="${escHtml(a)}: ${c.s}/${c.t} susceptible, 95% CI ${wilsonScoreCI(c.s, c.t).lower}-${wilsonScoreCI(c.s, c.t).upper}%${c.nu ? '; ' + c.nu + ' from non-urine specimens; urine only: ' + (c.ut ? Math.round((c.us / c.ut) * 100) + '% susceptible (n=' + c.ut + ')' : 'no urine results') : ''}">${p}${c.nu ? '&sect;' : ''}</td>`;
+            return `<td style="${color(p)}" title="${escHtml(a)}: ${c.s}/${c.t} susceptible${c.nu ? '; ' + c.nu + ' from non-urine specimens; urine only: ' + (c.ut ? Math.round((c.us / c.ut) * 100) + '% susceptible (n=' + c.ut + ')' : 'no urine results') : ''}">${p}${c.nu ? '&sect;' : ''}</td>`;
         }).join('');
         return `<tr${isSmall ? ' style="opacity:.8"' : ''}><td class="ya-l"><b${isSmall ? ' style="color:#94a3b8"' : ''}>${escHtml(formatOrgName(o))}${isSmall ? '*' : ''}</b><div class="ya-mute">n=${n}</div></td>${cells}</tr>`;
     }).join('');
@@ -306,7 +305,7 @@ function yaTrend() {
     }
     const rows = markers.map(m => `<tr><td class="ya-l"><b>${m}</b></td>` + per.map(p => {
         const s = p[idx[m]];
-        return s.tested ? `<td style="${s.tested < minN() ? 'color:#94a3b8' : ''}">${yaFmt(yaPct(s.resistant, s.tested))}%<div class="ya-mute">n=${s.tested}${s.tested < minN() ? '*' : ''}</div>${yaCi(s.resistant, s.tested)}</td>` : '<td class="ya-mute">-</td>';
+        return s.tested ? `<td style="${s.tested < minN() ? 'color:#94a3b8' : ''}">${yaFmt(yaPct(s.resistant, s.tested))}%<div class="ya-mute">n=${s.tested}${s.tested < minN() ? '*' : ''}</div></td>` : '<td class="ya-mute">-</td>';
     }).join('') + '</tr>').join('');
     $('#ya_trend_table').html(`<table class="ya-table"><thead><tr><th class="ya-l">Indicator (% R)</th>${quarters.map(q => `<th>${q[0]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`);
     setNote('#ya_trend_note', [`${yaLabel(y)}: each isolate is counted once (the first of the period), in the quarter in which it appeared, so the quarters add up to the annual figure.`, '<b>*</b> (grey) = fewer than 30 tested: the trend is indicative only.', 'Hollow points and dashed lines on the chart carry the same meaning.']);
@@ -397,7 +396,7 @@ function yaAbxTrend() {
         });
     }
     const head = periods.map(p => `<th>${escHtml(p.label)}${yaPeriodOk(p) ? '' : `<div class="ya-mute" style="font-weight:400">${p.meta.have}/${p.meta.total} months</div>`}</th>`).join('');
-    const rows = data.map(d => `<tr><td class="ya-l"><b>${escHtml(d.se.name)}</b></td>${d.cells.map(c => c.t ? `<td style="${c.t < minN() ? 'color:#94a3b8' : ''}"><b>${yaFmt(pctOf(c))}%</b><div class="ya-mute">n=${c.t}</div>${yaCi(S.metric === 'S' ? c.s : c.r, c.t)}</td>` : '<td class="ya-mute">-</td>').join('')}</tr>`).join('');
+    const rows = data.map(d => `<tr><td class="ya-l"><b>${escHtml(d.se.name)}</b></td>${d.cells.map(c => c.t ? `<td style="${c.t < minN() ? 'color:#94a3b8' : ''}"><b>${yaFmt(pctOf(c))}%</b><div class="ya-mute">n=${c.t}</div></td>` : '<td class="ya-mute">-</td>').join('')}</tr>`).join('');
     $('#ya_abx_table').html(`<table class="ya-table"><thead><tr><th class="ya-l">Organism</th>${head}</tr></thead><tbody>${rows}</tbody></table>`);
     setNote('#ya_abx_note', [`${escHtml(S.abx)}: first isolate per patient and organism in each period (CLSI M39).`, '<b>Hollow point and dashed line</b> = fewer than 30 isolates tested: indicative only.', 'Only organisms with 30 or more results over the whole period are listed.', (function () { const inc = periods.filter(p => !yaPeriodOk(p)); if (!inc.length) return ''; const mm = []; inc.forEach(p => p.meta.missing.forEach(m => mm.push(ymLabel(m)))); return '<b>Hollow point and dashed line</b> also mark an incomplete year (months missing).<br>Missing months: ' + mm.join(', ') + '.<br>Percentages may be biased by seasonality (CLSI M39 Section 6.3).'; })(), 'Tap a point to see n and the 95% confidence interval.']);
 }
@@ -446,11 +445,11 @@ function yaCultures() {
         const t = p.g + p.ng + p.con;
         if (!t) return `<tr><td class="ya-l">${label}</td><td class="ya-mute" colspan="5">-</td></tr>`;
         const bc = p.bT ? yaPct(p.bC, p.bT) : null;
-        return `<tr style="${bold ? 'font-weight:700;background:#f8fafc' : ''}"><td class="ya-l">${label}</td><td>${t}</td><td>${yaFmt(yaPct(p.g, t))}%${yaCi(p.g, t)}</td><td>${yaFmt(yaPct(p.ng, t))}%${yaCi(p.ng, t)}</td><td>${yaFmt(yaPct(p.con, t))}%${yaCi(p.con, t)}</td><td ${bc !== null && bc > 3 ? 'style="color:#b45309"' : ''}>${bc === null ? '-' : yaFmt(bc) + '%'}${p.bT ? `<div class="ya-mute">of ${p.bT}</div>${yaCi(p.bC, p.bT)}` : ''}</td></tr>`;
+        return `<tr style="${bold ? 'font-weight:700;background:#f8fafc' : ''}"><td class="ya-l">${label}</td><td>${t}</td><td>${yaFmt(yaPct(p.g, t))}%</td><td>${yaFmt(yaPct(p.ng, t))}%</td><td>${yaFmt(yaPct(p.con, t))}%</td><td ${bc !== null && bc > 3 ? 'style="color:#b45309"' : ''}>${bc === null ? '-' : yaFmt(bc) + '%'}${p.bT ? `<div class="ya-mute">of ${p.bT}</div>` : ''}</td></tr>`;
     };
     const rows = yaMonths(y).map(m => row(ymLabel(m), per[m])).join('') + row('Total', tot, true);
     $('#ya_cult_table').html(`<table class="ya-table"><thead><tr><th class="ya-l">Month</th><th>Cultures</th><th>Positive</th><th>No growth</th><th>Contam.</th><th>Blood contam.</th></tr></thead><tbody>${rows}</tbody></table>`);
-    setNote('#ya_cult_note', [`${yaLabel(y)}, ${scopeLabel()}.`, '<b>95% CI</b> (Wilson score) is shown under each percentage (CLSI M39 Appendix H).', 'Blood culture contamination = share of blood cultures reported as contaminated. Acceptable range: typically 3% or less (CLSI M47-A, Section 5.6).', 'The rate is divided by all blood cultures received (CDC definition).', 'A month far below the others usually means an incomplete file rather than a real drop.']);
+    setNote('#ya_cult_note', [`${yaLabel(y)}, ${scopeLabel()}.`, 'Blood culture contamination = share of blood cultures reported as contaminated. Acceptable range: typically 3% or less (CLSI M47-A, Section 5.6).', 'The rate is divided by all blood cultures received (CDC definition).', 'A month far below the others usually means an incomplete file rather than a real drop.']);
 }
 
 // ---------------------------------------------------------------- 6. data quality

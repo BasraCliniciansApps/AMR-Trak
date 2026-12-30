@@ -260,24 +260,6 @@ const MDR_COLORS = { 'Non-MDR': '#10b981', 'MDR': '#f59e0b', 'XDR': '#e11d48', '
 function pct(n, d) { return d ? Math.round((n / d) * 1000) / 10 : 0; }
 
 // ---------- MDR / XDR / PDR analysis panel (first tab) ----------
-// 95% CI whiskers for horizontal bar charts (the shared errorBars plugin draws vertical ones only)
-const hErrorBars = {
-    id: 'hErrorBars',
-    afterDatasetsDraw(chart) {
-        const sc = chart.scales && chart.scales.x; if (!sc) return;
-        const ctx = chart.ctx;
-        chart.data.datasets.forEach((ds, i) => {
-            const meta = chart.getDatasetMeta(i); if (meta.hidden || !ds.ciData) return;
-            meta.data.forEach((el, k) => {
-                const ci = ds.ciData[k]; if (!el || !ci || el.y === undefined) return;
-                const x1 = sc.getPixelForValue(ci.lower), x2 = sc.getPixelForValue(ci.upper), y = el.y;
-                ctx.save(); ctx.beginPath(); ctx.lineWidth = 1; ctx.strokeStyle = '#334155';
-                ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.moveTo(x1, y - 3); ctx.lineTo(x1, y + 3); ctx.moveTo(x2, y - 3); ctx.lineTo(x2, y + 3);
-                ctx.stroke(); ctx.restore();
-            });
-        });
-    }
-};
 function ciSub(r, n, noPct) {
     if (!n) return '';
     const c = wilsonScoreCI(r, n);
@@ -459,9 +441,9 @@ function renderLabQuality() {
 
     $('#lab_tiles').html([
         ['Cultures', T, 'text-slate-800'],
-        ['Positive', `${pct(tot.g, T)}%${ciSub(tot.g, T)}`, 'text-rose-600'],
-        ['No growth', `${pct(tot.ng, T)}%${ciSub(tot.ng, T)}`, 'text-emerald-600'],
-        ['Contaminated', `${pct(tot.con, T)}%${ciSub(tot.con, T)}`, 'text-amber-600']
+        ['Positive', `${pct(tot.g, T)}%`, 'text-rose-600'],
+        ['No growth', `${pct(tot.ng, T)}%`, 'text-emerald-600'],
+        ['Contaminated', `${pct(tot.con, T)}%`, 'text-amber-600']
     ].map(t => `<div class="bg-slate-50 border border-slate-100 rounded-lg p-2 text-center"><div class="text-[9px] font-bold text-slate-500">${t[0]}</div><div class="text-sm font-black ${t[2]}">${t[1]}</div></div>`).join(''));
 
     // Blood culture contamination: certain (lab flagged) vs possible (skin flora in blood, cannot be confirmed from this data)
@@ -473,12 +455,12 @@ function renderLabQuality() {
         <div class="bg-${tone}-50 border border-${tone}-200 rounded-lg p-3">
           <div class="grid grid-cols-3 gap-2 text-center">
             <div><div class="text-[9px] font-bold text-slate-500">Blood cultures</div><div class="text-sm font-black text-slate-800">${B}</div></div>
-            <div><div class="text-[9px] font-bold text-slate-500">Positive</div><div class="text-sm font-black text-rose-600">${pct(blood.g, B)}%${ciSub(blood.g, B)}</div></div>
-            <div><div class="text-[9px] font-bold text-slate-500">Reported as contaminated</div><div class="text-sm font-black text-slate-800">${lo}%${ciSub(blood.con, B)}</div></div>
+            <div><div class="text-[9px] font-bold text-slate-500">Positive</div><div class="text-sm font-black text-rose-600">${pct(blood.g, B)}%</div></div>
+            <div><div class="text-[9px] font-bold text-slate-500">Reported as contaminated</div><div class="text-sm font-black text-slate-800">${lo}%</div></div>
           </div>
           <div class="mt-2 pt-2 border-t border-${tone}-200 text-[10px] text-slate-600 leading-snug">
             <b>Possible</b> skin-flora growth (CoNS, <i>Corynebacterium</i>, <i>Micrococcus</i>...): ${possKeys.size} culture(s), not confirmed.
-            <br><b>Possible contamination, upper estimate:</b> ${hi}%${ciSub(blood.con + possKeys.size, B)}
+            <br><b>Possible contamination, upper estimate:</b> ${hi}%
           </div>
           <p class="text-[9px] text-slate-400 mt-1">Reference value: 3% or less.</p>
         </div>` : '<p class="text-xs text-slate-400 text-center">No blood cultures in this period.</p>');
@@ -492,13 +474,13 @@ function renderLabQuality() {
         <ul style="margin:6px 0 0 16px;list-style:disc"><li><b>Positive:</b> an organism was reported.</li><li><b>No growth:</b> no organism was reported.</li><li><b>Contaminated:</b> reported as contaminated by the laboratory.</li></ul>
         <p style="margin-top:8px">Only aggregate counts are stored; no patient rows. Screening cultures are included here (they are excluded only from resistance statistics).</p>`);
     attachInfo('#lab_title', 'lab_def');
-    setInfo('lab_tiles', 'Cultures received', '<p><b>Cultures</b> = all cultures in the period and unit scope. <b>Positive</b>, <b>No growth</b> and <b>Contaminated</b> are shares of that total and add up to 100%.</p><p style="margin-top:8px">Positivity depends on specimen mix and sampling practice (for example, many screening or follow-up cultures lower it), so compare like with like: the same ward or specimen type over time. Each percentage carries its 95% CI (Wilson score interval); on the ward chart it is the whisker on each bar.</p>');
+    setInfo('lab_tiles', 'Cultures received', '<p><b>Cultures</b> = all cultures in the period and unit scope. <b>Positive</b>, <b>No growth</b> and <b>Contaminated</b> are shares of that total and add up to 100%.</p><p style="margin-top:8px">Positivity depends on specimen mix and sampling practice (for example, many screening or follow-up cultures lower it), so compare like with like: the same ward or specimen type over time.</p>');
     attachInfo('#lab_tiles_title', 'lab_tiles');
     setInfo('lab_volume', 'Culture volume per month', '<p>Number of cultures received each month, split by result. Volume reflects workload and sampling practice.</p><p style="margin-top:8px"><b>Volume notes:</b> a note appears when a month is less than half, or more than 1.6 times, the average of the selected months. A low month usually means an incomplete data file; a high month may reflect an outbreak work-up or a screening campaign. Notes are prompts to check, not conclusions.</p>');
     attachInfo('#lab_volume_title', 'lab_volume');
-    setInfo('lab_wards', 'Positivity by ward', '<p>Share of cultures with growth in each ward; the number in brackets is the ward total. Grey bars have fewer than 30 cultures and should be interpreted with caution. Differences between wards partly reflect case mix and how often cultures are taken. Each percentage carries its 95% CI (Wilson score interval); on the ward chart it is the whisker on each bar.</p>');
+    setInfo('lab_wards', 'Positivity by ward', '<p>Share of cultures with growth in each ward; the number in brackets is the ward total. Grey bars have fewer than 30 cultures and should be interpreted with caution. Differences between wards partly reflect case mix and how often cultures are taken.</p>');
     attachInfo('#lab_wards_title', 'lab_wards');
-    setInfo('lab_sample', 'By specimen type', '<p>Number of cultures and the share that were positive, had no growth, or were reported as contaminated, for each specimen type in the selected period and unit scope. The 95% CI (Wilson score interval) is shown under each percentage.</p>');
+    setInfo('lab_sample', 'By specimen type', '<p>Number of cultures and the share that were positive, had no growth, or were reported as contaminated, for each specimen type in the selected period and unit scope.</p>');
     attachInfo('#lab_sample_title', 'lab_sample');
 
     const opt = { responsive: true, maintainAspectRatio: false };
@@ -538,19 +520,18 @@ function renderLabQuality() {
         type: 'bar',
         data: {
             labels: wards.map(w => (w.length > 22 ? w.slice(0, 20) + '..' : w) + ` (${wt(w)})`),
-            datasets: [{ label: 'Positivity %', ciData: wards.map(w => wilsonScoreCI(perWard[w].g, wt(w))), data: wards.map(w => pct(perWard[w].g, wt(w))), backgroundColor: wards.map(w => wt(w) >= minN() ? '#0d9488' : '#94a3b8'), borderRadius: 3 }]
+            datasets: [{ label: 'Positivity %', data: wards.map(w => pct(perWard[w].g, wt(w))), backgroundColor: wards.map(w => wt(w) >= minN() ? '#0d9488' : '#94a3b8'), borderRadius: 3 }]
         },
         options: Object.assign({}, opt, {
             indexAxis: 'y',
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => { const w = wards[c.dataIndex], ci = wilsonScoreCI(perWard[w].g, wt(w)); return `${c.raw}% positive (n=${wt(w)}), 95% CI ${ci.lower}-${ci.upper}%`; } } } },
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw}% positive` } } },
             scales: { x: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%', font: { size: 9 } }, grid: { color: '#f1f5f9' } }, y: { ticks: { font: { size: 9, weight: 'bold' } }, grid: { display: false } } }
-        }),
-        plugins: [hErrorBars]
+        })
     }));
 
     const srows = Object.keys(perSample).sort((a, b) => (perSample[b].g + perSample[b].ng + perSample[b].con) - (perSample[a].g + perSample[a].ng + perSample[a].con)).map(sname => {
         const x = perSample[sname], t = x.g + x.ng + x.con;
-        return `<tr class="border-t border-slate-100"><td class="py-1.5 pr-2 font-bold text-slate-700">${escapeHtmlDash(sname)}</td><td class="text-center">${t}</td><td class="text-center text-rose-600 font-bold">${pct(x.g, t)}%${ciSub(x.g, t)}</td><td class="text-center">${pct(x.ng, t)}%${ciSub(x.ng, t)}</td><td class="text-center text-amber-600">${pct(x.con, t)}%${ciSub(x.con, t)}</td></tr>`;
+        return `<tr class="border-t border-slate-100"><td class="py-1.5 pr-2 font-bold text-slate-700">${escapeHtmlDash(sname)}</td><td class="text-center">${t}</td><td class="text-center text-rose-600 font-bold">${pct(x.g, t)}%</td><td class="text-center">${pct(x.ng, t)}%</td><td class="text-center text-amber-600">${pct(x.con, t)}%</td></tr>`;
     }).join('');
     $('#lab_sample_table').html(`<table class="w-full text-[10px]"><thead><tr class="text-slate-500"><th class="text-left pb-1">Specimen</th><th>n</th><th>Positive</th><th>No growth</th><th>Contaminated</th></tr></thead><tbody>${srows}</tbody></table><p class="text-[9px] text-slate-400 mt-1">Grey ward bars: fewer than 30 cultures.</p>`);
 }
